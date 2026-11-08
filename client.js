@@ -90,7 +90,10 @@ window.__ModuleLoader__.load({
       ".es-trigger:hover{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.1);color:#eef2fb}",
       '.es-trigger[data-open="1"]{background:rgba(255,255,255,.09);border-color:hsl(var(--es-hue) 100% 76% / .34);color:#fff}',
       '.es-trigger[data-locked="1"]{opacity:.5;cursor:default}',
-      ".es-halo{position:fixed;z-index:2147482600;pointer-events:none;opacity:0;border-radius:20px;border:1px solid hsl(var(--es-hue) 100% 74% / var(--es-a0,.12));box-shadow:0 0 0 1px hsl(var(--es-hue) 100% 74% / var(--es-a1,.05)),0 0 var(--es-b1,10px) hsl(var(--es-hue) 100% 64% / var(--es-a2,.1)),0 0 var(--es-b2,34px) hsl(var(--es-hue) 100% 58% / var(--es-a3,.05));transition:opacity .5s ease,box-shadow .45s ease,border-color .45s ease;will-change:opacity,box-shadow}",
+      /* Above the docked panes (10) but under floating panes (60), menus (70)
+         and dialogs (1000): a panel opened over the composer must cover the
+         ring, never the other way round. */
+      ".es-halo{position:fixed;z-index:30;pointer-events:none;opacity:0;border-radius:20px;border:1px solid hsl(var(--es-hue) 100% 74% / var(--es-a0,.12));box-shadow:0 0 0 1px hsl(var(--es-hue) 100% 74% / var(--es-a1,.05)),0 0 var(--es-b1,10px) hsl(var(--es-hue) 100% 64% / var(--es-a2,.1)),0 0 var(--es-b2,34px) hsl(var(--es-hue) 100% 58% / var(--es-a3,.05));transition:opacity .5s ease,box-shadow .45s ease,border-color .45s ease;will-change:opacity,box-shadow}",
       '.es-halo[data-on="1"]{opacity:1}',
       '.es-halo[data-hot="1"]{animation:es-halo-breathe 3.6s ease-in-out infinite}',
       "@keyframes es-halo-breathe{0%,100%{opacity:.62}50%{opacity:1}}",
@@ -100,7 +103,9 @@ window.__ModuleLoader__.load({
       ".es-trigger-sep{display:var(--dsh-composer-model-text-display,inline);opacity:.38;margin:0 1px}",
       ".es-trigger-chev{display:inline-flex;width:10px;height:10px;flex:none;opacity:.55;margin-left:1px}",
 
-      ".es-menu{--es-hue:214;--es-t:0;--es-e:0;position:fixed;z-index:2147483000;display:flex;flex-direction:column;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 24px);border-radius:20px;background:rgba(11,14,21,.93);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(24px) saturate(150%);-webkit-backdrop-filter:blur(24px) saturate(150%);box-shadow:0 26px 70px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.06);overflow:hidden;color:#e8ecf7;isolation:isolate;animation:es-pop-menu .2s cubic-bezier(.2,1.1,.3,1) both}",
+      /* The popup floats over panes (60) and host menus (70) but must stay
+         under a dialog (1000) or a toast (1100), which belong to the page. */
+      ".es-menu{--es-hue:214;--es-t:0;--es-e:0;position:fixed;z-index:999;display:flex;flex-direction:column;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 24px);border-radius:20px;background:rgba(11,14,21,.93);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(24px) saturate(150%);-webkit-backdrop-filter:blur(24px) saturate(150%);box-shadow:0 26px 70px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.06);overflow:hidden;color:#e8ecf7;isolation:isolate;animation:es-pop-menu .2s cubic-bezier(.2,1.1,.3,1) both}",
       ".es-menu.es-quake{animation:es-quake-menu .52s cubic-bezier(.36,.07,.19,.97) both}",
       ".es-menu-bg{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:.9}",
       ".es-menu-vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 100% at 50% 40%,transparent 42%,rgba(0,0,0,.55) 100%)}",
@@ -1466,6 +1471,27 @@ window.__ModuleLoader__.load({
       let pollTimer = 0;
       let until = 0;
       let lastGeom = "";
+      /* The last look handed to place(), so the ring can be repainted after it
+         was parked under a panel without waiting for a state change. */
+      let look = null;
+
+      /** Write one visual state; the only place that knows the alpha ladder. */
+      function applyLook(el, opts, hasTarget) {
+        const heat = Math.max(0, Math.min(1, Number(opts.heat) || 0));
+        el.style.setProperty("--es-hue", String(opts.hue | 0));
+        el.style.setProperty("--es-a0", (0.1 + heat * 0.34).toFixed(3));
+        el.style.setProperty("--es-a1", (0.04 + heat * 0.14).toFixed(3));
+        el.style.setProperty("--es-a2", (0.1 + heat * 0.44).toFixed(3));
+        el.style.setProperty("--es-a3", (0.05 + heat * 0.3).toFixed(3));
+        el.style.setProperty("--es-b1", (10 + heat * 26).toFixed(1) + "px");
+        el.style.setProperty("--es-b2", (34 + heat * 78).toFixed(1) + "px");
+        el.style.opacity = String(
+          (!hasTarget ? 0 : opts.open ? 0.62 + heat * 0.38 : 0.2 + heat * 0.8).toFixed(3)
+        );
+        el.style.visibility = hasTarget ? "visible" : "hidden";
+        el.dataset.on = hasTarget ? "1" : "0";
+        el.dataset.hot = hasTarget && opts.hot ? "1" : "0";
+      }
 
       function paint() {
         if (!node) return;
@@ -1509,6 +1535,8 @@ window.__ModuleLoader__.load({
         node.style.width = rect.width + 4 + "px";
         node.style.height = rect.height + 4 + "px";
         node.style.borderRadius = radius + 2 + "px";
+        /* Hidden because something covered it? The polygon is clear again. */
+        if (node.dataset.on !== "1" && look) applyLook(node, look, true);
       }
 
       /** Frames follow the card closely for a moment after anything may have moved it. */
@@ -1530,13 +1558,51 @@ window.__ModuleLoader__.load({
         watchFor(1200);
       }
 
+      /*
+       * A panel can cover the composer without moving it — a drawer, a modal,
+       * a sheet sliding over the bottom of the page. Nothing in the geometry
+       * changes, so the ring would keep painting on top of that panel. Ask the
+       * page what is actually on top along the card's edge: two foreign hits
+       * (one stray tooltip must not blank the ring) mean the composer is under
+       * something, and the ring steps aside until it is clear again.
+       */
+      function covered() {
+        if (!target || typeof document.elementFromPoint !== "function") return false;
+        const r = target.getBoundingClientRect();
+        if (!r.width || !r.height) return false;
+        const xs = [r.left + r.width * 0.25, r.left + r.width * 0.5, r.left + r.width * 0.75];
+        const top = r.top + 5;
+        const bottom = r.top + r.height - 5;
+        const middle = r.top + r.height * 0.5;
+        const pts = [
+          [xs[0], top], [xs[1], top], [xs[2], top],
+          [xs[0], bottom], [xs[1], bottom], [xs[2], bottom],
+          [r.left + 5, middle], [r.left + r.width - 5, middle]
+        ];
+        let hits = 0;
+        for (let i = 0; i < pts.length; i += 1) {
+          const el = document.elementFromPoint(pts[i][0], pts[i][1]);
+          if (!el || el === target) continue;
+          if (typeof target.contains === "function" && target.contains(el)) continue;
+          /* An ancestor of the card answers for the gaps the card leaves in its
+             own box; wrapping the composer is not covering it. */
+          if (typeof el.contains === "function" && el.contains(target)) continue;
+          /* Our own popup may rest on the card; it is not a foreign panel. */
+          if (typeof el.closest === "function" && el.closest(".es-menu, .es-halo")) continue;
+          hits += 1;
+          if (hits >= 2) return true;
+        }
+        return false;
+      }
+
       /* A layout change can also land long after the switch, so a slow poll
          keeps watching for as long as the ring exists. */
       function poll() {
         pollTimer = setTimeout(() => {
           pollTimer = 0;
           if (!node) return;
-          paint();
+          if (covered()) hide();
+          else paint();
           poll();
         }, 250);
       }
@@ -1582,7 +1648,10 @@ window.__ModuleLoader__.load({
 
       function place(box, opts, from) {
         const el = ensure();
-        if (from) anchor = from;
+        /* place(null) means "no ring": drop the anchor too, or the next paint
+           would go looking for the card and bring the ring back on its own. */
+        if (!box) anchor = null;
+        else if (from) anchor = from;
         if (box !== target) {
           target = box;
           if (observer && typeof observer.disconnect === "function") observer.disconnect();
@@ -1595,18 +1664,8 @@ window.__ModuleLoader__.load({
           if (target) startPoll();
           watchFor(3000);
         }
-        const heat = Math.max(0, Math.min(1, Number(opts.heat) || 0));
-        el.style.setProperty("--es-hue", String(opts.hue | 0));
-        el.style.setProperty("--es-a0", (0.1 + heat * 0.34).toFixed(3));
-        el.style.setProperty("--es-a1", (0.04 + heat * 0.14).toFixed(3));
-        el.style.setProperty("--es-a2", (0.1 + heat * 0.44).toFixed(3));
-        el.style.setProperty("--es-a3", (0.05 + heat * 0.3).toFixed(3));
-        el.style.setProperty("--es-b1", (10 + heat * 26).toFixed(1) + "px");
-        el.style.setProperty("--es-b2", (34 + heat * 78).toFixed(1) + "px");
-        el.style.opacity = String((!target ? 0 : opts.open ? 0.62 + heat * 0.38 : 0.2 + heat * 0.8).toFixed(3));
-        el.style.visibility = target ? "visible" : "hidden";
-        el.dataset.on = target ? "1" : "0";
-        el.dataset.hot = target && opts.hot ? "1" : "0";
+        look = opts;
+        applyLook(el, opts, !!target);
         if (!target) hide();
         else schedule();
       }

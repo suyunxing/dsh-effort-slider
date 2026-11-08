@@ -65,6 +65,26 @@ function flush() {
   queue.forEach((cb) => cb());
 }
 
+/* The slow poll is a timer; keep it under the test's control. */
+const timers = new Map();
+let timerId = 0;
+function fakeSetTimeout(cb) {
+  timerId += 1;
+  timers.set(timerId, cb);
+  return timerId;
+}
+function fakeClearTimeout(id) {
+  timers.delete(id);
+}
+function runTimers() {
+  const queue = Array.from(timers.values());
+  timers.clear();
+  queue.forEach((cb) => cb());
+}
+
+/* Whatever covers the composer in elementFromPoint terms. */
+let cover = null;
+
 const document = {
   body: { appendChild(node) { document.body.children.push(node); }, children: [] },
   createElement(tag) {
@@ -86,6 +106,10 @@ const document = {
   querySelectorAll(sel) {
     if (sel !== ".es-halo") return [];
     return document.body.children.filter((child) => child.className === "es-halo");
+  },
+  /* Whoever is on top of the composer at this point. */
+  elementFromPoint() {
+    return cover;
   }
 };
 
@@ -107,10 +131,12 @@ const window = {
 const sandbox = new Function(
   "window",
   "document",
+  "setTimeout",
+  "clearTimeout",
   slice + "\nreturn { composerBox, createHalo, haloLayer, readHaloPref, writeHaloPref };"
 );
 
-const api = sandbox(window, document);
+const api = sandbox(window, document, fakeSetTimeout, fakeClearTimeout);
 
 /* ---------------- preference ---------------- */
 
@@ -221,6 +247,32 @@ rebuilt.rect.left = 75;
 flush();
 flush();
 eq("the ring follows a card that only moved", [node.style.left, node.style.top], ["73px", "238px"]);
+
+/* A panel settles over the composer without moving it: the ring has to yield
+   to whatever the page says is on top, not paint over it. */
+const panel = { tagName: "DIV", closest: () => null };
+cover = panel;
+runTimers();
+eq("a panel over the composer hides the ring", node.style.visibility, "hidden");
+eq("and drops the lit state", node.dataset.on, "0");
+
+cover = null;
+runTimers();
+eq("the ring comes back once the panel is gone", node.style.visibility, "visible");
+eq("and is lit again", node.dataset.on, "1");
+
+/* Our own popup rests on the card edge; that must not count as a cover. */
+cover = { tagName: "DIV", closest: (sel) => (sel.indexOf(".es-menu") >= 0 ? {} : null) };
+runTimers();
+eq("our own menu on top does not hide the ring", node.style.visibility, "visible");
+cover = null;
+
+/* The chat container answers for the gaps a card leaves in its own box; it
+   wraps the composer, it is not laid over it. */
+cover = { tagName: "DIV", closest: () => null, contains: (el) => el === rebuilt };
+runTimers();
+eq("an ancestor of the card is not a cover", node.style.visibility, "visible");
+cover = null;
 
 halo.place(null, { hue: 200, heat: 1, open: true, hot: true });
 flush();

@@ -54,6 +54,13 @@ actually using.
   turn it off and the glow returns to the pill alone, the way it was before the
   halo existed. The choice is stored in `localStorage` under
   `effort-slider:halo`, so it survives a reload.
+- The halo knows its place in the page. It is a body-level layer at `z-index: 30`
+  — above the docked panes (10) that hold the composer, below floating panes (60),
+  host menus (70) and dialogs (1000) — so anything opened over the composer covers
+  the ring instead of the ring painting over it. For overlays that sit lower in
+  the stack than that, the ring asks the page what is on top along the card's
+  edge (`elementFromPoint`) and steps aside while two or more probes land on a
+  foreign element, coming back as soon as the composer is clear again.
 - Models without reasoning efforts are tagged `无档位` in the model list and
   degrade gracefully once selected: the rail is dimmed and the status line says so
   instead of pretending to switch.
