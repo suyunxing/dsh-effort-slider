@@ -203,3 +203,7 @@ matter:
   opens the popup, it stays inside the viewport, the level labels sit under the
   thumb stops, the selected model is marked, and opening does not replay the
   top-level burst.
+- A panel laid over the composer hides the ring and it returns once the panel is
+  gone; the card's own ancestors and this plugin's popup never blank it.
+- `npm test` runs four harnesses (effort mapping, model switch, halo, refresh
+  queue), 87 assertions in total.
