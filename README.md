@@ -54,6 +54,12 @@ actually using.
   turn it off and the glow returns to the pill alone, the way it was before the
   halo existed. The choice is stored in `localStorage` under
   `effort-slider:halo`, so it survives a reload.
+- The shipped `启用智能体团队协作` / `Enable agent teamwork` switch is mirrored under
+  the rail. Replacing the single `conversation.input.model` slot also hides the
+  shipped `conversation.input.model.options` occupant, so the replacement reads the
+  same `agentTeam` projection and writes through `remote.agentTeams.setEnabled`;
+  disabling it keeps the shipped confirmation, and the row stays hidden in
+  subagent sessions.
 - The halo knows its place in the page. It is a body-level layer at `z-index: 30`
   — above the docked panes (10) that hold the composer, below floating panes (60),
   host menus (70) and dialogs (1000) — so anything opened over the composer covers

@@ -52,6 +52,15 @@ window.__ModuleLoader__.load({
       noLevelsTag: "无档位",
       haloLabel: "外圈光环",
       haloTitle: "在输入框外面加一圈随档位变化的光环；关闭后只在档位按钮周围发光",
+      teamLabel: "启用智能体团队协作",
+      teamInfo: "关于智能体团队协作",
+      teamDescription: "通过共享任务板协调多个智能体的分工与进度，复杂任务表现更佳，token 开销也相应更高。",
+      teamFailed: "无法确认智能体团队协作设置已保存，请重试：{message}",
+      teamDisableTitle: "确认停用智能体团队协作？",
+      teamDisableDescription: "对话过程中停用智能体团队协作，将停止共享任务工具和团队协调指令。",
+      teamDisableWarning: "停用后可能影响缓存复用、增加后续 token 用量与开销，并影响当前任务的协作效果。",
+      teamDisableCancel: "取消",
+      teamDisableConfirm: "确认停用",
       boom: "宇宙毁灭",
       afterBoom: "星际探索"
     };
@@ -76,6 +85,15 @@ window.__ModuleLoader__.load({
       noLevelsTag: "no levels",
       haloLabel: "Composer halo",
       haloTitle: "Ring the input box with a glow that follows the effort level; off keeps the glow on the pill only",
+      teamLabel: "Enable agent teamwork",
+      teamInfo: "About agent teamwork",
+      teamDescription: "Coordinate work and progress across agents with a shared task board for better results on complex tasks, with correspondingly higher token costs.",
+      teamFailed: "Could not confirm the agent teamwork setting was saved. Try again: {message}",
+      teamDisableTitle: "Disable agent teamwork?",
+      teamDisableDescription: "Disabling agent teamwork during a conversation stops the use of shared task tools and team coordination instructions.",
+      teamDisableWarning: "Disabling it may affect cache reuse, increase subsequent token usage and costs, and affect collaboration on the current task.",
+      teamDisableCancel: "Cancel",
+      teamDisableConfirm: "Disable",
       boom: "SINGULARITY",
       afterBoom: "DEEP SPACE"
     };
@@ -151,6 +169,20 @@ window.__ModuleLoader__.load({
       '.es-switch[data-on="1"]{background:hsl(var(--es-hue) 100% 62% / .38);border-color:hsl(var(--es-hue) 100% 70% / .55)}',
       ".es-switch-knob{position:absolute;top:1.5px;left:1.5px;width:14px;height:14px;border-radius:50%;background:#cfd6e6;transition:transform .18s ease,background .18s ease}",
       '.es-switch[data-on="1"] .es-switch-knob{transform:translateX(15px);background:#fff}',
+      ".es-switch:disabled{opacity:.45;cursor:default}",
+      ".es-team-label{display:inline-flex;align-items:center;gap:5px;min-width:0}",
+      ".es-team-info{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1px solid rgba(255,255,255,.22);font-size:9px;font-weight:700;color:#8b93a6;cursor:help;flex:none}",
+      ".es-team-error{margin:6px 2px 0;font-size:11px;line-height:1.45;color:#ff9a9a}",
+      ".es-team-modal{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;padding:18px;border-radius:20px;background:rgba(4,6,10,.66);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}",
+      ".es-team-dialog{width:100%;padding:16px 16px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(17,21,31,.98);box-shadow:0 18px 50px rgba(0,0,0,.55);color:#dfe6f5}",
+      ".es-team-dialog h3{margin:0 0 9px;font-size:14px;font-weight:700;line-height:1.35;color:#fff}",
+      ".es-team-dialog p{margin:0 0 8px;font-size:12px;line-height:1.55;color:#aab3c5}",
+      ".es-team-dialog p:last-of-type{margin-bottom:0}",
+      ".es-team-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}",
+      ".es-team-btn{height:28px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#dfe6f5;font:inherit;font-size:12px;cursor:pointer}",
+      ".es-team-btn:hover:not(:disabled){background:rgba(255,255,255,.12)}",
+      ".es-team-btn:disabled{opacity:.5;cursor:default}",
+      ".es-team-primary{border-color:hsl(var(--es-hue) 100% 70% / .55);background:hsl(var(--es-hue) 100% 62% / .3);color:#fff}",
       '.es-trigger[data-halo="0"][data-open="1"]{box-shadow:0 0 14px hsl(var(--es-hue) 100% 66% / .28)}',
       ".es-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen;display:block}",
       ".es-flash{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(60% 60% at 50% 50%,#fff,rgba(190,215,255,.6) 45%,transparent 72%)}",
@@ -1715,6 +1747,10 @@ window.__ModuleLoader__.load({
         this.bindT = null;
         this.selFace = void 0;
         this.selUnsub = void 0;
+        /* The Agent Teams remote is injected optionally: the slider keeps
+           working when the agent-team plugin is not installed, and only the
+           team row disappears from the popup. */
+        this.teamApi = null;
         this.store = createStore({
           open: false,
           listOpen: false,
@@ -1773,8 +1809,34 @@ window.__ModuleLoader__.load({
           reset: () => this.reset(),
           commit: (i) => this.commit(i),
           setIndex: (i) => this.setIndex(i),
-          setSession: (id) => this.setSession(id)
+          setSession: (id) => this.setSession(id),
+          teamSetEnabled: (sessionId, enabled) => this.setTeamEnabled(sessionId, enabled)
         };
+      }
+
+      setTeamApi(api) {
+        this.teamApi = api || null;
+      }
+
+      /** Save the Agent Teams selection; null means success, otherwise the
+       *  message is shown in the popup. Mirrors the shipped TeamModeToggle's
+       *  remote call and its `{ok,error}` envelope handling. */
+      async setTeamEnabled(sessionId, enabled) {
+        const api = this.teamApi;
+        if (!api || typeof api.setEnabled !== "function") {
+          return "agent teamwork is unavailable";
+        }
+        try {
+          const response = await api.setEnabled(sessionId, enabled);
+          if (response && response.ok === false) {
+            return response.error && response.error.message
+              ? response.error.message
+              : "unknown error";
+          }
+          return null;
+        } catch (err) {
+          return err instanceof Error ? err.message : String(err);
+        }
       }
 
       toggleHalo() {
@@ -2249,6 +2311,67 @@ window.__ModuleLoader__.load({
       const levelsRef = react.useRef(snap.levels);
       levelsRef.current = snap.levels;
 
+      /* Agent Teams selection: this plugin shadows the shipped model menu
+         that normally hosts the official TeamModeToggle, so the same session
+         projection and remote call are wired here. The projection being
+         absent means the agent-team capability is not installed. */
+      const teamMode = props.useProjection("agentTeam");
+      const teamModelSelection = props.useProjection("modelSelection");
+      const teamAddressedChild = props.useSession((snapshot) => snapshot.subagent !== null);
+      const teamListedChild = props.useSessions((state) => {
+        const entry = state && state.byId ? state.byId[props.sessionId] : void 0;
+        return entry ? entry.origin === "subagent" : false;
+      });
+      const showTeam = !teamAddressedChild && !teamListedChild && teamMode !== void 0;
+      const teamState = react.useState(false);
+      const teamPending = teamState[0];
+      const setTeamPending = teamState[1];
+      const teamConfirmState = react.useState(false);
+      const teamConfirm = teamConfirmState[0];
+      const setTeamConfirm = teamConfirmState[1];
+      const teamErrorState = react.useState(null);
+      const teamError = teamErrorState[0];
+      const setTeamError = teamErrorState[1];
+
+      react.useEffect(() => {
+        if (!snap.open) {
+          setTeamConfirm(false);
+          setTeamError(null);
+        }
+      }, [snap.open]);
+
+      const applyTeam = (enabled) => {
+        if (typeof props.teamSetEnabled !== "function") {
+          setTeamError(props.t("teamFailed", { message: "agent teamwork is unavailable" }));
+          return;
+        }
+        setTeamPending(true);
+        setTeamError(null);
+        void Promise.resolve(props.teamSetEnabled(props.sessionId, enabled)).then(
+          (failure) => {
+            if (failure === null || failure === void 0) setTeamConfirm(false);
+            else setTeamError(props.t("teamFailed", { message: String(failure) }));
+          },
+          (error) => {
+            setTeamError(props.t("teamFailed", {
+              message: error instanceof Error ? error.message : String(error)
+            }));
+          }
+        ).finally(() => {
+          setTeamPending(false);
+        });
+      };
+
+      const toggleTeam = () => {
+        if (!teamMode || teamPending || props.locked) return;
+        if (teamMode.enabled && teamModelSelection !== void 0 && teamModelSelection.lastUsed !== null) {
+          setTeamError(null);
+          setTeamConfirm(true);
+          return;
+        }
+        applyTeam(!teamMode.enabled);
+      };
+
       const posState = react.useState(null);
       const pos = posState[0];
       const setPos = posState[1];
@@ -2546,6 +2669,45 @@ window.__ModuleLoader__.load({
               )
             )
           ),
+          showTeam
+            ? h(
+                "div",
+                { className: "es-opt", key: "team" },
+                h(
+                  "span",
+                  { className: "es-team-label", key: "l" },
+                  h("span", { key: "t" }, props.t("teamLabel")),
+                  h(
+                    "span",
+                    {
+                      className: "es-team-info",
+                      key: "i",
+                      title: props.t("teamDescription"),
+                      "aria-label": props.t("teamInfo")
+                    },
+                    "?"
+                  )
+                ),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    role: "switch",
+                    className: "es-switch",
+                    title: props.t("teamDescription"),
+                    "aria-label": props.t("teamLabel"),
+                    "aria-checked": teamMode && teamMode.enabled ? "true" : "false",
+                    "data-on": teamMode && teamMode.enabled ? "1" : "0",
+                    disabled: props.locked || teamPending || teamModelSelection === void 0,
+                    onClick: toggleTeam
+                  },
+                  h("span", { className: "es-switch-knob", key: "k" })
+                )
+              )
+            : null,
+          showTeam && teamError && !teamConfirm
+            ? h("div", { className: "es-team-error", key: "team-error", role: "alert" }, teamError)
+            : null,
           h(
             "div",
             { className: "es-opt", key: "opt" },
@@ -2567,6 +2729,50 @@ window.__ModuleLoader__.load({
           ),
           h("div", { className: "es-foot", key: "foot", "data-err": snap.error ? "1" : "0", "data-note": footNote ? "1" : "0" }, footText)
         ),
+        showTeam && teamConfirm
+          ? h(
+              "div",
+              {
+                className: "es-team-modal",
+                key: "team-modal",
+                role: "dialog",
+                "aria-modal": "true",
+                "aria-label": props.t("teamDisableTitle")
+              },
+              h(
+                "div",
+                { className: "es-team-dialog" },
+                h("h3", { key: "t" }, props.t("teamDisableTitle")),
+                h("p", { key: "d" }, props.t("teamDisableDescription")),
+                h("p", { key: "w" }, props.t("teamDisableWarning")),
+                teamError ? h("p", { className: "es-team-error", key: "e", role: "alert" }, teamError) : null,
+                h(
+                  "div",
+                  { className: "es-team-actions", key: "a" },
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "es-team-btn",
+                      disabled: teamPending,
+                      onClick: () => setTeamConfirm(false)
+                    },
+                    props.t("teamDisableCancel")
+                  ),
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "es-team-btn es-team-primary",
+                      disabled: teamPending,
+                      onClick: () => applyTeam(false)
+                    },
+                    props.t("teamDisableConfirm")
+                  )
+                )
+              )
+            )
+          : null,
         h("canvas", { className: "es-fx", key: "fx", ref: fxRef }),
         h("div", { className: "es-flash", key: "flash", ref: flashRef }),
         h("div", { className: "es-big", key: "big", ref: bigRef })
@@ -2611,6 +2817,17 @@ window.__ModuleLoader__.load({
 
       const controller = new EffortController(ctx);
       controller.bindLocale();
+
+      /* Agent Teams is an optional dependency: only its remote call is used,
+         and the switch row is driven by the Session's `agentTeam` projection.
+         Keeping the injection optional preserves the slider on deployments
+         where the agent-team plugin is absent. */
+      if (typeof ctx.inject === "function") {
+        ctx.inject(["remote", "remote.agentTeams"], (scope) => {
+          controller.setTeamApi(scope.remote.agentTeams);
+          return () => controller.setTeamApi(null);
+        });
+      }
 
       ctx.effect(() => () => controller.dispose(), "effort-slider: controller");
 
