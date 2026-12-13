@@ -2112,32 +2112,64 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /**
+       * The model catalogue call, in whichever Remote namespace this Host keeps it.
+       *
+       * 0.2.3-alpha.3 moved the catalogue off the Session Remote
+       * (`session.modelCatalog`) into its own `models` namespace
+       * (`models.catalog`). Both names are declared in `inject`, the current one
+       * wins, and a Host that answers only the old name still works.
+       */
+      catalogCall() {
+        const models = this.remoteOf("models");
+        if (models && typeof models.catalog === "function") return () => models.catalog();
+        const session = this.remoteOf("session");
+        if (session && typeof session.modelCatalog === "function") return () => session.modelCatalog();
+        return null;
+      }
+
+      /** One Remote namespace, or undefined when this Host does not serve it. */
+      remoteOf(name) {
+        try {
+          const remote = this.ctx.remote;
+          return remote ? remote[name] : void 0;
+        } catch (err) {
+          return void 0;
+        }
+      }
+
+      /** Which namespaces the Remote facade does expose, for the failure debug line. */
+      catalogShape() {
+        try {
+          const remote = this.ctx.remote;
+          if (!remote) return "remote:none";
+          const keys = Object.keys(remote).filter((key) => key === "models" || key === "session");
+          return keys.length ? keys.join("+") : "remote:empty";
+        } catch (err) {
+          return "inject:" + messageOf(err);
+        }
+      }
+
       async refreshOnce() {
         /* Reading a projection before subscribing to it can return no value at
            all, so the follow-up starts the subscription first. */
         this.bindSelection();
-        let remote;
-        try {
-          remote = this.ctx.remote.session;
-        } catch (err) {
-          this.store.set({ supported: false, ready: true, levels: [], modelName: "", error: null, debug: "inject:" + messageOf(err) });
-          return;
-        }
-        if (!remote || typeof remote.modelCatalog !== "function") {
+        const catalogCall = this.catalogCall();
+        if (!catalogCall) {
           this.store.set({
             supported: false,
             ready: true,
             levels: [],
             modelName: "",
             error: null,
-            debug: "shape:" + (remote ? Object.keys(remote).slice(0, 8).join("+") : "undef")
+            debug: "shape:" + this.catalogShape()
           });
           return;
         }
         try {
-          const res = await withTimeout(remote.modelCatalog(), SELECT_TIMEOUT_MS);
+          const res = await withTimeout(catalogCall(), SELECT_TIMEOUT_MS);
           if (!res || !res.ok) {
-            this.store.set({ ready: true, error: messageOf(res && res.error) || "modelCatalog failed", debug: "res:" + (res ? String(res.ok) : "null") });
+            this.store.set({ ready: true, error: messageOf(res && res.error) || "model catalogue failed", debug: "res:" + (res ? String(res.ok) : "null") });
             return;
           }
           const catalog = res.value || {};
@@ -2799,7 +2831,7 @@ window.__ModuleLoader__.load({
      * a missing entry throws `cannot get property "remote.session" without
      * inject` — which, from a render path, blanks the panel.
      */
-    const inject = ["slots", "locale", "sessions", "remote", "remote.session"];
+    const inject = ["slots", "locale", "sessions", "remote", "remote.session", "remote.models"];
 
     function apply(ctx) {
       injectCss();

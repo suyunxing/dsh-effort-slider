@@ -12,6 +12,24 @@ dsh plugin add @lolannn/dsh-effort-slider          # from npm
 dsh plugin add git+https://github.com/suyunxing/dsh-effort-slider   # from source
 ```
 
+## Compatibility
+
+Built and verified against **DSH 0.3.0-rc.1** (`engines.dsh`: `>=0.3.0-rc.1 <0.4.0`).
+
+The one host surface this plugin had to follow across releases: the model catalogue
+moved off the Session Remote in 0.2.3-alpha.3 —
+
+| Release | Catalogue call |
+| --- | --- |
+| up to 0.2.3-alpha.2 | `remote.session.modelCatalog()` |
+| 0.2.3-alpha.3 and later | `remote.models.catalog()` |
+
+`catalogCall()` prefers the `models` namespace and falls back to the retired name,
+so the same bundle works on either host. The rest of what it touches
+(`conversation.input.model`, `sessions.binding(sessionId).session.projections.faceOf("modelSelection")`,
+`remote.session.selectModel`, `remote.agentTeams.setEnabled`, the `agentTeam` /
+`modelSelection` projections) is unchanged in 0.3.0-rc.1.
+
 ## Screenshots
 
 ![Reasoning effort rail on deepseek-flash](https://raw.githubusercontent.com/suyunxing/dsh-effort-slider/main/docs/screenshots/effort-slider-deepseek-flash.png)
@@ -175,7 +193,7 @@ they are attributes and the guard only reads `textContent`.
 
 ## Where the "current" model comes from
 
-`modelCatalog().default` is the *deployment* default and can differ from what a
+`models.catalog().default` is the *deployment* default and can differ from what a
 Session really runs (a Session-local override). Spreading it into a commit
 silently switched the model while the user only meant to change the effort.
 

@@ -1,6 +1,6 @@
 {
   "name": "@lolannn/dsh-effort-slider",
-  "version": "0.2.9",
+  "version": "0.3.0",
   "description": "Replaces the dsh web GUI composer model selector: one control for the model list and its reasoning effort, drawn as a starfield popup with a glowing particle rail, iridescent four-point stars, ribbon waves and a galaxy collapse at the top level.",
   "icon": "icon.svg",
   "type": "module",
@@ -9,6 +9,10 @@
     ".": "./index.js",
     "./client": "./client.js",
     "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.3.0-rc.1 <0.4.0"
   },
   "scripts": {
     "check": "node --check client.js && node --check index.js",
