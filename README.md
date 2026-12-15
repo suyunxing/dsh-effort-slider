@@ -36,6 +36,16 @@ plugin injects found no runtime source change from rc.1 (metadata, README and
 one comment path only). The running DSH 0.3.0-rc.2 loads the plugin and the
 composer renders its trigger and effort popup.
 
+### Adapter plugins in the model menu
+
+The shipped model seat owns the `conversation.input.model.options` child slot;
+plugins such as `advisor-mode` contribute a "顾问" row there. Because the slider
+shadows that seat, it replays the live list of `conversation.input.model.options`
+entries inside its own menu. The advisor row opens the advisor plugin's own
+settings dialog unchanged. The built-in `agent-team` contribution is skipped
+because its switch is already mirrored below; other contributors remain visible.
+When no contributor is installed the section is simply absent.
+
 ## Screenshots
 
 ![Reasoning effort rail on deepseek-flash](https://raw.githubusercontent.com/suyunxing/dsh-effort-slider/main/docs/screenshots/effort-slider-deepseek-flash.png)
@@ -235,8 +245,8 @@ matter:
   top-level burst.
 - A panel laid over the composer hides the ring and it returns once the panel is
   gone; the card's own ancestors and this plugin's popup never blank it.
-- `npm test` runs five harnesses (effort mapping, model switch, halo, refresh
-  queue, catalog source), 99 assertions in total.
+- `npm test` runs six harnesses (effort mapping, model switch, halo, refresh
+  queue, catalog source, model options), 106 assertions in total.
 - Re-checked live on DSH 0.3.0-rc.2: the composer exposes the
   "选择模型与思考强度 — … · Max" trigger and its popup lists the Off/Low/High/Max
   effort rungs plus the 外圈光环 switch.

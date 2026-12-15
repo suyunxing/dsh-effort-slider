@@ -146,6 +146,7 @@ window.__ModuleLoader__.load({
       ".es-effort-head .es-head-glyph{display:inline-flex;width:13px;height:13px;flex:none}",
       ".es-effort-head .es-tag{margin-left:auto;text-transform:none}",
       ".es-tag{font-size:11px;font-weight:700;letter-spacing:.06em;padding:2px 7px;border-radius:999px;border:1px solid hsl(var(--es-hue) 100% 72% / .38);color:hsl(var(--es-hue) 100% 84%);background:hsl(var(--es-hue) 100% 62% / .12);white-space:nowrap}",
+      ".es-model-options{display:block;margin:8px 0 0;border-radius:12px;overflow:hidden;background:rgba(6,8,13,.48)}",
       ".es-menu .es-track{height:52px;margin:0 2px}",
       ".es-menu .es-scale{margin:7px 2px 0}",
       ".es-menu .es-foot{padding:8px 2px 0}",
@@ -1766,7 +1767,8 @@ window.__ModuleLoader__.load({
           modelName: "",
           modelId: "",
           provider: "",
-          halo: readHaloPref()
+          halo: readHaloPref(),
+          optionEpoch: 0
         });
       }
 
@@ -1810,12 +1812,54 @@ window.__ModuleLoader__.load({
           commit: (i) => this.commit(i),
           setIndex: (i) => this.setIndex(i),
           setSession: (id) => this.setSession(id),
-          teamSetEnabled: (sessionId, enabled) => this.setTeamEnabled(sessionId, enabled)
+          teamSetEnabled: (sessionId, enabled) => this.setTeamEnabled(sessionId, enabled),
+          optionEntries: () => this.modelOptionEntries(),
+          watchOptions: (fn) => this.watchModelOptions(fn),
+          optionLocale: (ns) => this.bindOptionLocale(ns),
+          reportError: (message) => this.store.set({ error: message == null ? "error" : String(message) })
         };
       }
 
       setTeamApi(api) {
         this.teamApi = api || null;
+      }
+
+      /* The shipped model seat declares conversation.input.model.options as its
+         child slot.  Our slider shadows that seat (single slot, priority -1),
+         so those child contributions are never rendered by the shipped
+         component.  Read the live winners and render them in our own menu:
+         advisor-mode registers its "顾问" row there. */
+      modelOptionEntries() {
+        try {
+          const slots = this.ctx.slots;
+          if (!slots || typeof slots.entriesOfSlot !== "function") return [];
+          const entries = slots.entriesOfSlot("conversation.input.model.options");
+          if (!Array.isArray(entries)) return [];
+          /* The built-in agent-team entry is already mirrored by the slider's
+             own team switch below; skip it so the menu keeps one switch. */
+          return entries.filter((entry) => !(entry && entry.options && entry.options.id === "agent-team"));
+        } catch (err) {
+          return [];
+        }
+      }
+
+      watchModelOptions(fn) {
+        try {
+          const slots = this.ctx.slots;
+          if (!slots || typeof slots.subscribe !== "function") return () => {};
+          return slots.subscribe("conversation.input.model.options", fn);
+        } catch (err) {
+          return () => {};
+        }
+      }
+
+      bindOptionLocale(ns) {
+        try {
+          const bind = this.ctx.locale.bind(ns);
+          return typeof bind === "function" ? bind : null;
+        } catch (err) {
+          return null;
+        }
       }
 
       /** Save the Agent Teams selection; null means success, otherwise the
@@ -2609,6 +2653,50 @@ window.__ModuleLoader__.load({
         });
       });
 
+      /* The shipped model seat declares conversation.input.model.options as a
+         child slot and renders its list. We shadow that seat at priority -1,
+         so replay the same list here from the live entries. Advisor-mode is
+         one such entry (the "顾问" row), and its own dialog keeps working
+         through the injected onOpenDialog callback. */
+      const optionNodes = [];
+      let optionEntries = [];
+      try {
+        optionEntries = typeof props.optionEntries === "function" ? props.optionEntries() : [];
+      } catch (err) {
+        optionEntries = [];
+      }
+      optionEntries.forEach((entry, index) => {
+        if (!entry || typeof entry.component !== "function") return;
+        let injected = {};
+        try {
+          injected = typeof entry.inject === "function" ? entry.inject(props.sessionId) : {};
+        } catch (err) {
+          injected = {};
+        }
+        const entryProps = Object.assign({}, props, injected, {
+          key: "model-option-" + (entry.options && entry.options.id ? entry.options.id : index),
+          locked: locked || snap.busy,
+          dismiss: () => {
+            props.close();
+            try {
+              if (triggerRef.current && typeof triggerRef.current.focus === "function") triggerRef.current.focus();
+            } catch (err) {}
+          },
+          reportFailure: (message) => {
+            if (typeof props.reportError === "function") props.reportError(message);
+          },
+          openPane: () => {}
+        });
+        if (entry.locale && typeof props.optionLocale === "function") {
+          const localized = props.optionLocale(entry.locale);
+          if (typeof localized === "function") entryProps.t = localized;
+          else delete entryProps.t;
+        } else {
+          delete entryProps.t;
+        }
+        optionNodes.push(h(entry.component, entryProps));
+      });
+
       const menu = h(
         "div",
         {
@@ -2701,6 +2789,9 @@ window.__ModuleLoader__.load({
               )
             )
           ),
+          optionNodes.length
+            ? h("div", { className: "es-model-options", key: "model-options" }, optionNodes)
+            : null,
           showTeam
             ? h(
                 "div",
@@ -2849,6 +2940,9 @@ window.__ModuleLoader__.load({
 
       const controller = new EffortController(ctx);
       controller.bindLocale();
+      ctx.effect(() => controller.watchModelOptions(() => {
+        controller.store.set({ optionEpoch: (controller.store.getSnapshot().optionEpoch || 0) + 1 });
+      }), "effort-slider: model option entries");
 
       /* Agent Teams is an optional dependency: only its remote call is used,
          and the switch row is driven by the Session's `agentTeam` projection.
