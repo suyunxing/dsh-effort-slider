@@ -14,7 +14,7 @@ dsh plugin add git+https://github.com/suyunxing/dsh-effort-slider   # from sourc
 
 ## Compatibility
 
-Built and verified against **DSH 0.3.0-rc.1** (`engines.dsh`: `>=0.3.0-rc.1 <0.4.0`).
+Built and verified against **DSH 0.3.0-rc.2** (`engines.dsh`: `>=0.3.0-rc.1 <0.4.0`; also covers 0.3.0-rc.1).
 
 The one host surface this plugin had to follow across releases: the model catalogue
 moved off the Session Remote in 0.2.3-alpha.3 —
@@ -28,7 +28,13 @@ moved off the Session Remote in 0.2.3-alpha.3 —
 so the same bundle works on either host. The rest of what it touches
 (`conversation.input.model`, `sessions.binding(sessionId).session.projections.faceOf("modelSelection")`,
 `remote.session.selectModel`, `remote.agentTeams.setEnabled`, the `agentTeam` /
-`modelSelection` projections) is unchanged in 0.3.0-rc.1.
+`modelSelection` projections) is unchanged in 0.3.0-rc.1 and 0.3.0-rc.2.
+
+DSH 0.3.0-rc.2 was re-audited on 2026-12-15: its official upgrade guide lists no
+change to any surface above, and a tarball diff of the client packages this
+plugin injects found no runtime source change from rc.1 (metadata, README and
+one comment path only). The running DSH 0.3.0-rc.2 loads the plugin and the
+composer renders its trigger and effort popup.
 
 ## Screenshots
 
@@ -229,5 +235,8 @@ matter:
   top-level burst.
 - A panel laid over the composer hides the ring and it returns once the panel is
   gone; the card's own ancestors and this plugin's popup never blank it.
-- `npm test` runs four harnesses (effort mapping, model switch, halo, refresh
-  queue), 87 assertions in total.
+- `npm test` runs five harnesses (effort mapping, model switch, halo, refresh
+  queue, catalog source), 99 assertions in total.
+- Re-checked live on DSH 0.3.0-rc.2: the composer exposes the
+  "选择模型与思考强度 — … · Max" trigger and its popup lists the Off/Low/High/Max
+  effort rungs plus the 外圈光环 switch.
